@@ -8,15 +8,16 @@ WORKDIR /app
 # Install Maven
 RUN apk add --no-cache maven
 
-# Copy only pom first (cache dependencies)
+# Copy pom first for caching
 COPY pom.xml .
 
+# Download dependencies
 RUN mvn dependency:go-offline
 
 # Copy source code
 COPY src ./src
 
-# Build jar
+# Build project
 RUN mvn clean package -DskipTests
 
 # =========================
@@ -26,32 +27,26 @@ FROM eclipse-temurin:17-jre-alpine
 
 WORKDIR /app
 
-# Security + updates
+# System updates (security)
 RUN apk update && apk upgrade --no-cache
 
-# Non-root user (best practice)
+# Create non-root user
 RUN addgroup -S spring && adduser -S spring -G spring
 
-# Copy built jar
+# Copy jar from build stage
 COPY --from=build /app/target/*.jar app.jar
 
-# Permissions
+# Fix permissions
 RUN chown spring:spring app.jar
 
 USER spring
 
-# IMPORTANT: Render assigns port dynamically
+# Render uses dynamic port
 EXPOSE 8080
 
-# Health check (Render uses this)
+# Health check (important for Render)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 CMD wget --quiet --spider http://localhost:8080/actuator/health || exit 1
 
 # JVM optimization for containers
-ENTRYPOINT ["java",
-"-XX:+UseContainerSupport",
-"-XX:MaxRAMPercentage=75.0",
-"-XX:+UseG1GC",
-"-Djava.security.egd=file:/dev/./urandom",
-"-jar",
-"app.jar"]
+ENTRYPOINT ["java","-XX:+UseContainerSupport","-XX:MaxRAMPercentage=75.0","-XX:+UseG1GC","-Djava.security.egd=file:/dev/./urandom","-jar","app.jar"]
